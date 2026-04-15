@@ -19,7 +19,7 @@
     <PackageTags>efcore;search;fuzzy;fulltext;dotnet;aspnetcore;healthcare;smartsearch</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/shiva/SmartSearch.EFCore</RepositoryUrl>
+    <RepositoryUrl>https://github.com/shivareddy1240/SmartSearch</RepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageIcon>icon.png</PackageIcon>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
