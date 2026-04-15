@@ -1,0 +1,15 @@
+## .NET gitignore
+bin/
+obj/
+*.user
+*.suo
+.vs/
+_ReSharper*/
+*.nupkg
+*.snupkg
+local.settings.json
+appsettings.Development.json
+TestResults/
+.idea/
+.vscode/
+*.DotSettings.user
