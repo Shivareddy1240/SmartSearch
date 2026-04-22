@@ -17,12 +17,14 @@ builder.Services.AddSmartSearch<SampleDbContext>(o =>
     o.EnableLoggingProfiler = true;
 });
 
-// Remove: builder.Services.AddOpenApi();
-// Add Swagger services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "SmartSearch Sample API", Version = "v1" });
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "SmartSearch Sample API",
+        Version = "v1"
+    });
 });
 
 var app = builder.Build();
@@ -33,31 +35,38 @@ using (var scope = app.Services.CreateScope())
     SampleSeeder.Seed(db);
 }
 
-// Remove: app.MapOpenApi();
-// Enable Swagger middleware
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartSearch Sample API v1");
-    c.RoutePrefix = string.Empty; // Swagger UI at root
+    c.RoutePrefix = string.Empty;
 });
-
-// ...rest of your endpoints...
 
 app.MapGet("/products/search", async (
     string q,
     string? mode,
+    string? fields,
     int page = 1,
     int pageSize = 10,
     SmartSearchService<SampleDbContext> search = default!) =>
 {
-    var searchMode = Enum.TryParse<SearchMode>(mode, true, out var m) ? m : SearchMode.Auto;
+    var searchMode = Enum.TryParse<SearchMode>(mode, true, out var m)
+        ? m
+        : SearchMode.Auto;
+
+    var fieldList = string.IsNullOrWhiteSpace(fields)
+        ? new List<string> { "Name", "Sku", "Description", "Category" }
+        : fields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     var result = await search.SearchAsync<SampleProduct>(new SearchOptions
     {
         Query = q,
-        Fields = ["Name", "Sku", "Description", "Category"],
-        FieldBoosts = new Dictionary<string, double> { ["Name"] = 2.5, ["Sku"] = 2.0 },
+        Fields = fieldList,
+        FieldBoosts = new Dictionary<string, double>
+        {
+            ["Name"] = 2.5,
+            ["Sku"] = 2.0
+        },
         Mode = searchMode,
         Page = page,
         PageSize = pageSize
@@ -87,15 +96,19 @@ app.MapGet("/products/search", async (
     });
 });
 
-// ...other endpoints remain unchanged...
-
 app.MapGet("/products/search/category/{category}", async (
     string category,
     string q,
     SmartSearchService<SampleDbContext> search = default!) =>
 {
     var result = await search.SearchAsync<SampleProduct>(
-        new SearchOptions { Query = q, Fields = ["Name", "Sku"], Mode = SearchMode.Auto, PageSize = 20 },
+        new SearchOptions
+        {
+            Query = q,
+            Fields = ["Name", "Sku"],
+            Mode = SearchMode.Auto,
+            PageSize = 20
+        },
         queryFactory: db => db.Products.Where(p => p.Category == category));
 
     return Results.Ok(result);
@@ -106,14 +119,20 @@ app.MapGet("/users/search", async (
     string? fields,
     SmartSearchService<SampleDbContext> search = default!) =>
 {
-    var fieldList = fields?.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
-                    ?? ["Username", "Email", "FullName"];
+    var fieldList = string.IsNullOrWhiteSpace(fields)
+        ? new List<string> { "Username", "Email", "FullName", "DiagCode" }
+        : fields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     var result = await search.SearchAsync<SampleUser>(new SearchOptions
     {
         Query = q,
         Fields = fieldList,
-        FieldBoosts = new Dictionary<string, double> { ["Username"] = 2.0, ["Email"] = 1.5 },
+        FieldBoosts = new Dictionary<string, double>
+        {
+            ["Username"] = 2.0,
+            ["Email"] = 1.5,
+            ["DiagCode"] = 2.5
+        },
         Mode = SearchMode.Auto,
         PageSize = 20
     });
@@ -121,7 +140,27 @@ app.MapGet("/users/search", async (
     return Results.Ok(result);
 });
 
+app.MapGet("/products/search/quick", async (SampleDbContext db, string q) =>
+{
+    var result = await db.Products.SmartSearchAsync(
+        q,
+        fields: ["Name", "Sku", "Description", "Category"],
+        page: 1,
+        pageSize: 10);
+
+    return Results.Ok(result);
+});
+
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", utc = DateTime.UtcNow }));
+app.MapGet("/debug/users", (SampleDbContext db) =>
+{
+    return db.Users.ToList();
+});
+
+app.MapGet("/debug/products", (SampleDbContext db) =>
+{
+    return db.Products.ToList();
+});
 
 app.Run();
 
@@ -131,27 +170,46 @@ app.Run();
 
 public class SampleProduct
 {
-    public int     Id          { get; set; }
-    public string  Name        { get; set; } = string.Empty;
-    public string? Sku         { get; set; }
+    public int Id { get; set; }
+
+    [Searchable]
+    public string Name { get; set; } = string.Empty;
+
+    [Searchable]
+    public string? Sku { get; set; }
+
+    [Searchable]
     public string? Description { get; set; }
-    public string? Category    { get; set; }
-    public bool    IsActive    { get; set; } = true;
+
+    [Searchable]
+    public string? Category { get; set; }
+
+    public bool IsActive { get; set; } = true;
 }
 
 public class SampleUser
 {
-    public int     Id       { get; set; }
-    public string  Username { get; set; } = string.Empty;
-    public string  Email    { get; set; } = string.Empty;
+    public int Id { get; set; }
+
+    [Searchable]
+    public string Username { get; set; } = string.Empty;
+
+    [Searchable]
+    public string Email { get; set; } = string.Empty;
+
+    [Searchable]
     public string? FullName { get; set; }
+
+    [Searchable]
+    public string? DiagCode { get; set; }
 }
 
 public class SampleDbContext : DbContext
 {
     public SampleDbContext(DbContextOptions<SampleDbContext> options) : base(options) { }
+
     public DbSet<SampleProduct> Products => Set<SampleProduct>();
-    public DbSet<SampleUser>    Users    => Set<SampleUser>();
+    public DbSet<SampleUser> Users => Set<SampleUser>();
 }
 
 public static class SampleSeeder
@@ -161,23 +219,24 @@ public static class SampleSeeder
         if (db.Products.Any()) return;
 
         db.Products.AddRange(
-            new SampleProduct { Id = 1,  Name = "Amoxicillin 500mg",  Sku = "AMX-500", Category = "Antibiotics",  Description = "Penicillin-type antibiotic" },
-            new SampleProduct { Id = 2,  Name = "Amoxicillin 250mg",  Sku = "AMX-250", Category = "Antibiotics",  Description = "Paediatric antibiotic suspension" },
-            new SampleProduct { Id = 3,  Name = "Ibuprofen 400mg",    Sku = "IBU-400", Category = "Analgesics",   Description = "NSAID anti-inflammatory" },
-            new SampleProduct { Id = 4,  Name = "Paracetamol 500mg",  Sku = "PAR-500", Category = "Analgesics",   Description = "Mild pain and fever relief" },
-            new SampleProduct { Id = 5,  Name = "Metformin 500mg",    Sku = "MET-500", Category = "Antidiabetics",Description = "First-line type 2 diabetes management" },
-            new SampleProduct { Id = 6,  Name = "Atorvastatin 20mg",  Sku = "ATO-020", Category = "Statins",      Description = "LDL cholesterol reduction" },
-            new SampleProduct { Id = 7,  Name = "Lisinopril 10mg",    Sku = "LIS-010", Category = "ACE Inhibitors",Description = "Hypertension and heart failure" },
-            new SampleProduct { Id = 8,  Name = "Aspirin 75mg",       Sku = "ASP-075", Category = "Analgesics",   Description = "Antiplatelet blood thinner" },
-            new SampleProduct { Id = 9,  Name = "Omeprazole 20mg",    Sku = "OME-020", Category = "PPIs",         Description = "Proton pump inhibitor for GERD" },
-            new SampleProduct { Id = 10, Name = "Cetirizine 10mg",    Sku = "CET-010", Category = "Antihistamines",Description = "Second-gen antihistamine" }
+            new SampleProduct { Id = 1, Name = "Amoxicillin 500mg", Sku = "AMX-500", Category = "Antibiotics", Description = "Penicillin-type antibiotic" },
+            new SampleProduct { Id = 2, Name = "Amoxicillin 250mg", Sku = "AMX-250", Category = "Antibiotics", Description = "Paediatric antibiotic suspension" },
+            new SampleProduct { Id = 3, Name = "Ibuprofen 400mg", Sku = "IBU-400", Category = "Analgesics", Description = "NSAID anti-inflammatory" },
+            new SampleProduct { Id = 4, Name = "Paracetamol 500mg", Sku = "PAR-500", Category = "Analgesics", Description = "Mild pain and fever relief" },
+            new SampleProduct { Id = 5, Name = "Metformin 500mg", Sku = "MET-500", Category = "Antidiabetics", Description = "First-line type 2 diabetes management" },
+            new SampleProduct { Id = 6, Name = "Atorvastatin 20mg", Sku = "ATO-020", Category = "Statins", Description = "LDL cholesterol reduction" },
+            new SampleProduct { Id = 7, Name = "Lisinopril 10mg", Sku = "LIS-010", Category = "ACE Inhibitors", Description = "Hypertension and heart failure" },
+            new SampleProduct { Id = 8, Name = "Aspirin 75mg", Sku = "ASP-075", Category = "Analgesics", Description = "Antiplatelet blood thinner" },
+            new SampleProduct { Id = 9, Name = "Omeprazole 20mg", Sku = "OME-020", Category = "PPIs", Description = "Proton pump inhibitor for GERD" },
+            new SampleProduct { Id = 10, Name = "Cetirizine 10mg", Sku = "CET-010", Category = "Antihistamines", Description = "Second-gen antihistamine" }
         );
 
         db.Users.AddRange(
-            new SampleUser { Id = 1, Username = "shivareddy", Email = "shiva@optum.com",  FullName = "Shiva Reddy" },
-            new SampleUser { Id = 2, Username = "john.doe",   Email = "john@example.com", FullName = "John Doe" },
-            new SampleUser { Id = 3, Username = "jane_smith", Email = "jane@example.com", FullName = "Jane Smith" }
+            new SampleUser { Id = 1, Username = "shivareddy", Email = "shiva@example.com", FullName = "Shiva Reddy", DiagCode = "A10" },
+            new SampleUser { Id = 2, Username = "john.doe", Email = "john@example.com", FullName = "John Doe", DiagCode = "B20" },
+            new SampleUser { Id = 3, Username = "jane_smith", Email = "jane@example.com", FullName = "Jane Smith", DiagCode = "A10" }
         );
+
 
         db.SaveChanges();
     }

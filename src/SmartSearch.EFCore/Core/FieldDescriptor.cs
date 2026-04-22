@@ -29,18 +29,14 @@ public sealed class FieldDescriptor
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(valueAccessor);
 
-        Name          = name;
+        Name = name;
         ValueAccessor = valueAccessor;
-        DefaultBoost  = defaultBoost > 0 ? defaultBoost : 1.0;
+        DefaultBoost = defaultBoost > 0 ? defaultBoost : 1.0;
     }
-
-    // -------------------------------------------------------------------------
-    // Factory helpers
-    // -------------------------------------------------------------------------
 
     /// <summary>
     /// Builds a <see cref="FieldDescriptor"/> from a <see cref="PropertyInfo"/>
-    /// using a pre-compiled getter for maximum throughput.
+    /// using a public getter.
     /// </summary>
     public static FieldDescriptor FromProperty(PropertyInfo pi, double boost = 1.0)
     {
@@ -56,18 +52,21 @@ public sealed class FieldDescriptor
     }
 
     /// <summary>
-    /// Discovers all public string instance properties on <typeparamref name="TEntity"/>
-    /// and returns one <see cref="FieldDescriptor"/> per property.
+    /// Discovers all public readable string properties on <typeparamref name="TEntity"/>
+    /// that are marked with <see cref="SearchableAttribute"/>.
     /// </summary>
     public static IEnumerable<FieldDescriptor> DiscoverAll<TEntity>()
         => typeof(TEntity)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.PropertyType == typeof(string) && p.CanRead)
+            .Where(p =>
+                p.PropertyType == typeof(string) &&
+                p.CanRead &&
+                p.GetCustomAttribute<SearchableAttribute>() != null)
             .Select(p => FromProperty(p));
 
     /// <summary>
-    /// Filters discovered descriptors to only those whose names appear in
-    /// <paramref name="fieldNames"/> (case-insensitive).
+    /// Resolves only the requested field names from the searchable properties on <typeparamref name="TEntity"/>.
+    /// Field names are matched case-insensitively.
     /// </summary>
     public static IReadOnlyList<FieldDescriptor> Resolve<TEntity>(
         IEnumerable<string> fieldNames,
@@ -78,9 +77,11 @@ public sealed class FieldDescriptor
 
         return typeof(TEntity)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.PropertyType == typeof(string)
-                     && p.CanRead
-                     && (names.Count == 0 || names.Contains(p.Name)))
+            .Where(p =>
+                p.PropertyType == typeof(string) &&
+                p.CanRead &&
+                p.GetCustomAttribute<SearchableAttribute>() != null &&
+                (names.Count == 0 || names.Contains(p.Name)))
             .Select(p =>
             {
                 var boost = boosts.TryGetValue(p.Name, out var b) ? b : 1.0;

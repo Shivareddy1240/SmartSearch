@@ -75,7 +75,7 @@ public class SearchTestFixture : IDisposable
         );
 
         Db.Users.AddRange(
-            new User { Id = 1, Username = "shivareddy",  Email = "shiva@optum.com",  FullName = "Shiva Reddy" },
+            new User { Id = 1, Username = "shivareddy",  Email = "shiva@example.com",  FullName = "Shiva Reddy" },
             new User { Id = 2, Username = "john.doe",    Email = "john@example.com", FullName = "John Doe" },
             new User { Id = 3, Username = "jane_smith",  Email = "jane@example.com", FullName = "Jane Smith" },
             new User { Id = 4, Username = "admin_user",  Email = "admin@system.com", FullName = "Admin User" },
